@@ -23,24 +23,26 @@
     .item img, .item video { width: 100%; height: 170px; object-fit: cover; display: block; }
     .upload-box { border: 2px dashed #39ff14; border-radius: 12px; padding: 30px 16px; text-align: center; background: #0f140f; }
     input[type="file"] { width: 100%; margin: 12px 0; color: #e8f5e9; }
+    #err { color: #ff5252; font-size: 14px; max-width: 320px; }
   </style>
 </head>
 <body>
 
 <header>
   <h2>CLOUD VAULT</h2>
-  <button id="logoutBtn" style="display:none;" onclick="logout()">Sign Out</button>
+  <button id="logoutBtn" style="display:none;">Sign Out</button>
 </header>
 
 <div id="loginBox">
   <p>Sign in to view your private photos & videos</p>
-  <button class="google-btn" onclick="login()">Continue with Google</button>
+  <button class="google-btn" id="loginBtn">Continue with Google</button>
+  <div id="err"></div>
 </div>
 
 <div id="app" style="display:none;">
   <div class="tabs">
-    <div class="tab active" onclick="switchTab('saves', this)">Saves</div>
-    <div class="tab" onclick="switchTab('upload', this)">Upload</div>
+    <div class="tab active" id="tabSaves">Saves</div>
+    <div class="tab" id="tabUpload">Upload</div>
   </div>
 
   <div id="saves" class="panel active">
@@ -51,7 +53,7 @@
     <div class="upload-box">
       <h3>Select from Photo Library</h3>
       <input type="file" id="fileInput" accept="image/*,video/*">
-      <button onclick="uploadFile()" style="width:100%; margin-top:10px;">Upload to Saves</button>
+      <button id="uploadBtn" style="width:100%; margin-top:10px;">Upload to Saves</button>
       <p id="status"></p>
     </div>
   </div>
@@ -59,7 +61,7 @@
 
 <script type="module">
   import { initializeApp } from "https://gstatic.com";
-  import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://gstatic.com";
+  import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged } from "https://gstatic.com";
   import { getFirestore, collection, addDoc, query, where, getDocs } from "https://gstatic.com";
 
   const firebaseConfig = {
@@ -77,16 +79,33 @@
   const db = getFirestore(app);
   let currentUser = null;
 
-  window.login = () => signInWithPopup(auth, new GoogleAuthProvider()).catch(err => alert(err.message));
-  window.logout = () => signOut(auth);
+  document.getElementById('loginBtn').addEventListener('click', async () => {
+    const errBox = document.getElementById('err');
+    errBox.innerText = "Opening Google Sign-In...";
+    const provider = new GoogleAuthProvider();
+    try {
+      await signInWithPopup(auth, provider);
+    } catch (e) {
+      if (e.code === 'auth/popup-blocked' || e.code === 'auth/cancelled-popup-request') {
+        await signInWithRedirect(auth, provider);
+      } else {
+        errBox.innerText = e.message;
+      }
+    }
+  });
 
-  window.switchTab = (tabName, el) => {
+  document.getElementById('logoutBtn').addEventListener('click', () => signOut(auth));
+
+  function switchTab(tabName, el) {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
     el.classList.add('active');
     document.getElementById(tabName).classList.add('active');
     if (tabName === 'saves') loadSaves();
-  };
+  }
+
+  document.getElementById('tabSaves').addEventListener('click', function() { switchTab('saves', this); });
+  document.getElementById('tabUpload').addEventListener('click', function() { switchTab('upload', this); });
 
   onAuthStateChanged(auth, user => {
     currentUser = user;
@@ -115,7 +134,7 @@
     });
   }
 
-  window.uploadFile = async () => {
+  document.getElementById('uploadBtn').addEventListener('click', async () => {
     const file = document.getElementById('fileInput').files[0];
     if (!file || !currentUser) return;
     const status = document.getElementById('status');
@@ -134,7 +153,7 @@
     } catch (e) {
       status.innerText = "Error: " + e.message;
     }
-  };
+  });
 
   async function loadSaves() {
     if (!currentUser) return;
